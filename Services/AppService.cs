@@ -16,9 +16,12 @@ public sealed class AppService(EtlOptions options)
 
         if (!options.ValidateOnly)
         {
-            await using var dao = new EtlDao(options.ConnectionString!);
-            await dao.OpenAsync(cancellationToken);
-            await processor.LoadAsync(execution, dao, cancellationToken);
+            if (!options.AnalyticsOnly)
+            {
+                await using var dao = new EtlDao(options.ConnectionString!);
+                await dao.OpenAsync(cancellationToken);
+                await processor.LoadAsync(execution, dao, cancellationToken);
+            }
 
             if (options.LoadAnalytics)
             {
@@ -48,7 +51,7 @@ public sealed class AppService(EtlOptions options)
     {
         Console.WriteLine("ETL - Sistema de Análisis de Opiniones");
         Console.WriteLine($"Directorio de datos: {options.DataDirectory}");
-        Console.WriteLine($"Modo: {(options.ValidateOnly ? "solo validación" : "carga a SQL Server")}");
+        Console.WriteLine($"Modo: {(options.ValidateOnly ? "solo validación" : options.AnalyticsOnly ? "solo modelo analítico" : "carga a SQL Server")}");
         Console.WriteLine($"Referencias ausentes: {(options.CreateMissingReferences ? "crear miembros inferidos" : "rechazar registro")}");
         Console.WriteLine($"Modelo analítico: {(options.LoadAnalytics ? "habilitado" : "omitido")}");
         Console.WriteLine();

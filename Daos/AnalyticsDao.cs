@@ -128,6 +128,29 @@ public sealed class AnalyticsDao(string connectionString) : IAnalyticsDao
         return Convert.ToByte(value);
     }
 
+    public async Task<IReadOnlySet<string>> GetExistingFactIdsAsync(
+        string sourceType,
+        IReadOnlyList<string> sourceIds,
+        CancellationToken cancellationToken)
+    {
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var batch in sourceIds.Distinct(StringComparer.OrdinalIgnoreCase).Chunk(500))
+        {
+            var parameters = string.Join(", ", Enumerable.Range(0, batch.Length).Select(index => $"@Id{index}"));
+            var sql = $"SELECT IdOpinionOrigen FROM dbo.FactOpinion WHERE TipoOrigen = @TipoOrigen AND IdOpinionOrigen IN ({parameters});";
+            await using var command = TextCommand(sql);
+            Add(command, "@TipoOrigen", SqlDbType.VarChar, sourceType, 20);
+            for (var index = 0; index < batch.Length; index++)
+                Add(command, $"@Id{index}", SqlDbType.VarChar, batch[index], 50);
+
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+                existing.Add(reader.GetString(0));
+        }
+
+        return existing;
+    }
+
     public async Task<bool> InsertFactAsync(AnalyticsFact value, CancellationToken cancellationToken)
     {
         const string sql = """
@@ -140,7 +163,7 @@ public sealed class AnalyticsDao(string connectionString) : IAnalyticsDao
             WHERE NOT EXISTS
             (
                 SELECT 1
-                  FROM dbo.FactOpinion
+                  FROM dbo.FactOpinion WITH (UPDLOCK, HOLDLOCK)
                  WHERE TipoOrigen = @TipoOrigen
                    AND IdOpinionOrigen = @IdOpinionOrigen
             );

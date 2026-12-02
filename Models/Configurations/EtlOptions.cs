@@ -10,6 +10,7 @@ public sealed class EtlOptions
     public string LogDirectory { get; private init; } = string.Empty;
     public bool CreateMissingReferences { get; private init; }
     public bool LoadAnalytics { get; private init; }
+    public bool AnalyticsOnly { get; private init; }
     public bool ValidateOnly { get; private init; }
     public bool ShowHelp { get; private init; }
 
@@ -26,6 +27,7 @@ public sealed class EtlOptions
           --strict-references         Rechaza FK ausentes en lugar de crear miembros inferidos.
           --create-missing-references Crea miembros inferidos para FK ausentes (predeterminado).
           --skip-analytics            Omite la carga del modelo estrella.
+          --analytics-only            Carga solo el modelo estrella desde los CSV validados.
           --help                      Muestra esta ayuda.
 
         Variables de entorno equivalentes:
@@ -49,6 +51,7 @@ public sealed class EtlOptions
         var createMissingReferences = settings.CreateMissingReferences ?? true;
         var loadAnalytics = settings.LoadAnalytics ?? true;
         var validateOnly = false;
+        var analyticsOnly = false;
         var showHelp = false;
 
         for (var index = 0; index < args.Length; index++)
@@ -79,6 +82,9 @@ public sealed class EtlOptions
                 case "--skip-analytics":
                     loadAnalytics = false;
                     break;
+                case "--analytics-only":
+                    analyticsOnly = true;
+                    break;
                 case "--help" or "-h" or "/?":
                     showHelp = true;
                     break;
@@ -93,7 +99,13 @@ public sealed class EtlOptions
         if (!showHelp && !Directory.Exists(resolvedDataDirectory))
             throw new EtlConfigurationException($"No existe el directorio de datos '{resolvedDataDirectory}'.");
 
-        if (!showHelp && !validateOnly && string.IsNullOrWhiteSpace(connectionString))
+        if (analyticsOnly && !loadAnalytics)
+            throw new EtlConfigurationException("--analytics-only no se puede combinar con --skip-analytics.");
+
+        if (analyticsOnly && validateOnly)
+            throw new EtlConfigurationException("--analytics-only no se puede combinar con --validate-only.");
+
+        if (!showHelp && !validateOnly && !analyticsOnly && string.IsNullOrWhiteSpace(connectionString))
             throw new EtlConfigurationException("Debe configurar ConnectionString o ETL_CONNECTION_STRING.");
 
         if (!showHelp && !validateOnly && loadAnalytics && string.IsNullOrWhiteSpace(analyticsConnectionString))
@@ -107,6 +119,7 @@ public sealed class EtlOptions
             LogDirectory = resolvedLogDirectory,
             CreateMissingReferences = createMissingReferences,
             LoadAnalytics = loadAnalytics,
+            AnalyticsOnly = analyticsOnly,
             ValidateOnly = validateOnly,
             ShowHelp = showHelp
         };

@@ -17,6 +17,16 @@ public sealed class AnalyticsEtlService
         var sourceKeys = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var sentimentKeys = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
 
+        var surveys = await PendingAsync(data.Surveys, "Encuesta", item => item.IdOpinion, dao, cancellationToken);
+        var webReviews = await PendingAsync(data.WebReviews, "Web", item => item.IdReview, dao, cancellationToken);
+        var socialComments = await PendingAsync(data.SocialComments, "Red social", item => item.IdComment, dao, cancellationToken);
+        summary.OpinionesProcesadas = data.Surveys.Count + data.WebReviews.Count + data.SocialComments.Count;
+        summary.OpinionesCandidatas = surveys.Length + webReviews.Length + socialComments.Length;
+        summary.OpinionesOmitidas = summary.OpinionesProcesadas - summary.OpinionesCandidatas;
+
+        if (summary.OpinionesCandidatas == 0)
+            return summary;
+
         var unknownClient = new Cliente(0, "Cliente desconocido", null, true);
         clientKeys[0] = await dao.UpsertClientAsync(unknownClient, cancellationToken);
 
@@ -62,7 +72,7 @@ public sealed class AnalyticsEtlService
             return key;
         }
 
-        foreach (var item in data.Surveys)
+        foreach (var item in surveys)
         {
             var value = item.Value;
             var classification = value.Clasificacion ?? SentimentClassifier.FromScore(value.PuntajeSatisfaccion);
@@ -82,7 +92,7 @@ public sealed class AnalyticsEtlService
                 cancellationToken);
         }
 
-        foreach (var item in data.WebReviews)
+        foreach (var item in webReviews)
         {
             var value = item.Value;
             var classification = SentimentClassifier.FromScore(value.Rating);
@@ -102,7 +112,7 @@ public sealed class AnalyticsEtlService
                 cancellationToken);
         }
 
-        foreach (var item in data.SocialComments)
+        foreach (var item in socialComments)
         {
             var value = item.Value;
             var classification = SentimentClassifier.FromSocialComment(value.Comentario);
@@ -127,13 +137,26 @@ public sealed class AnalyticsEtlService
         return summary;
     }
 
+    private static async Task<PreparedRecord<T>[]> PendingAsync<T>(
+        IReadOnlyList<PreparedRecord<T>> records,
+        string sourceType,
+        Func<T, string> getId,
+        IAnalyticsDao dao,
+        CancellationToken cancellationToken)
+    {
+        var existing = await dao.GetExistingFactIdsAsync(
+            sourceType,
+            records.Select(record => getId(record.Value)).ToArray(),
+            cancellationToken);
+        return records.Where(record => !existing.Contains(getId(record.Value))).ToArray();
+    }
+
     private static async Task InsertFactAsync(
         AnalyticsFact fact,
         AnalyticsLoadSummary summary,
         IAnalyticsDao dao,
         CancellationToken cancellationToken)
     {
-        summary.OpinionesProcesadas++;
         if (await dao.InsertFactAsync(fact, cancellationToken))
             summary.OpinionesInsertadas++;
         else

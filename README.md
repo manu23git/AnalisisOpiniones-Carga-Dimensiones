@@ -46,6 +46,14 @@ La ejecución anterior carga primero la base transaccional y luego el modelo est
 dotnet run -- --skip-analytics --data-dir "C:\ruta\a\Datos"
 ```
 
+Para continuar la práctica de hechos sin repetir la carga transaccional:
+
+```powershell
+dotnet run -- --analytics-only --data-dir "C:\ruta\a\Datos"
+```
+
+Este modo valida los CSV y actualiza el modelo dimensional. Antes de cargar `FactOpinion`, compara por lotes los pares `(TipoOrigen, IdOpinionOrigen)` con los que ya existen en el DW. Solo prepara e inserta los hechos pendientes; si no hay ninguno, termina sin actualizar dimensiones. La restricción única de la tabla y la comprobación en el `INSERT` protegen contra duplicados. El resumen indica opiniones procesadas, pendientes, insertadas y omitidas. Para comprobar el resultado en SSMS, ejecute [Verificacion-Carga-Hechos.sql](Database/Verificacion-Carga-Hechos.sql).
+
 Rechazar toda fila cuya FK no exista en los archivos maestros:
 
 ```powershell
